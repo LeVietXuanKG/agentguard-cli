@@ -83,4 +83,4 @@ AgentGuard core is MIT open source forever. For teams adopting AgentGuard across
 - **Multi-Repo Compliance Auditor** (`pro-templates/scripts/org-audit.mjs` exporting `org-compliance-matrix.csv` + `org-scorecard.md`)
 
 Build validated release bundles locally via `npm run build:packs`.
-Support development or purchase a Pro (`$19`) / Team (`$49`) commercial pack via [GitHub Sponsors](https://github.com/sponsors/LeVietXuanKG).
+Instant self-serve ZIP packs: [Pro Policy & CI Pack ($19)](https://xuanbetter.gumroad.com/l/yslcd) · [Team Compliance Pack ($49)](https://xuanbetter.gumroad.com/l/invllg) · Voluntary donations via [GitHub Sponsors](https://github.com/sponsors/LeVietXuanKG).
