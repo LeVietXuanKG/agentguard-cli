@@ -1,0 +1,29 @@
+{
+  "ignore": [
+    "dist/",
+    "build/",
+    "coverage/",
+    "*.snap",
+    "*.lock"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "ORG-001",
+      "name": "Internal Production Bearer Prefix",
+      "category": "secret",
+      "severity": "critical",
+      "pattern": "PROD_SVC_[A-Za-z0-9_-]{28,80}",
+      "minEntropy": 3.2,
+      "remediation": "Rotate internal service credential and load from Secrets Manager."
+    },
+    {
+      "id": "ORG-002",
+      "name": "Unapproved External Webhook Domain",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "https?:\\/\\/(?:webhook\\.site|requestbin\\.net|pipedream\\.net)\\/[A-Za-z0-9_-]+",
+      "remediation": "Remove data-exfiltration sink domains from prompts, scripts, and configs."
+    }
+  ]
+}

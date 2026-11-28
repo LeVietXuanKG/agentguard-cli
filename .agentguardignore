@@ -1,0 +1,3 @@
+# Test fixtures and live interactive browser demo intentionally contain synthetic attack payloads
+test/
+docs/index.html

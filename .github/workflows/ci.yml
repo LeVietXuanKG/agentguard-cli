@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-self-scan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run unit & CLI integration tests
+        run: npm test
+      - name: Self-scan repository (secrets & prompt injections)
+        run: npm run self-scan
+      - name: Verify SARIF 2.1.0 output
+        run: node bin/agentguard.mjs scan . --format sarif > /tmp/agentguard.sarif && node -e 'const s = JSON.parse(require("fs").readFileSync("/tmp/agentguard.sarif","utf8")); if (s.version !== "2.1.0") process.exit(1); console.log("SARIF OK:", s.runs[0].results.length, "results");'

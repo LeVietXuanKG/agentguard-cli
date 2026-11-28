@@ -1,0 +1,36 @@
+name: AgentGuard Enterprise Security Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  agentguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Scan repository for secrets and prompt-injection traps
+        run: npx agentguard-cli scan . --format sarif --fail-on high > agentguard.sarif
+      - name: Audit MCP server configurations
+        run: npx agentguard-cli mcp-audit . --fail-on high
+      - name: Upload SARIF report to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: agentguard.sarif
+      - name: Generate interactive HTML audit artifact
+        if: always()
+        run: npx agentguard-cli report . --out agentguard-report.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agentguard-audit-report
+          path: agentguard-report.html

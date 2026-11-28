@@ -1,0 +1,47 @@
+{
+  "name": "agentguard-cli",
+  "version": "1.1.0",
+  "description": "Zero-dependency CLI & library to scan repos, MCP server configs, and AI coding agent transcripts for leaked secrets, prompt-injection traps, Unicode smuggling, and runaway token spend.",
+  "type": "module",
+  "license": "MIT",
+  "author": "LeVietXuanKG",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LeVietXuanKG/agentguard-cli"
+  },
+  "homepage": "https://levietxuankg.github.io/agentguard-cli/",
+  "bin": {
+    "agentguard": "./bin/agentguard.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "self-scan": "node bin/agentguard.mjs scan . --fail-on high",
+    "demo": "node bin/agentguard.mjs scan . --format table"
+  },
+  "keywords": [
+    "ai-agents",
+    "security",
+    "secret-scanner",
+    "prompt-injection",
+    "transcript-redactor",
+    "mcp-security",
+    "claude-code",
+    "codex",
+    "cursor",
+    "sarif",
+    "devsecops",
+    "token-cost"
+  ]
+}
