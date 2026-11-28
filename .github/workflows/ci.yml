@@ -18,7 +18,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Run unit & CLI integration tests
         run: npm test
-      - name: Self-scan repository (Doctor: secrets, injections, MCP & hooks)
+      - name: "Self-scan repository (Doctor — secrets, injections, MCP & hooks)"
         run: npm run self-scan
       - name: Verify Doctor SARIF 2.1.0 output
         run: |
