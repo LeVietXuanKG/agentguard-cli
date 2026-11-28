@@ -1,0 +1,14 @@
+stages:
+  - security
+
+agentguard_audit:
+  stage: security
+  image: node:22-alpine
+  script:
+    - npx -y github:LeVietXuanKG/agentguard-cli doctor . --format json --html agentguard-report.html --fail-on high > agentguard-doctor.json
+  artifacts:
+    when: always
+    paths:
+      - agentguard-report.html
+      - agentguard-doctor.json
+    expire_in: 30 days

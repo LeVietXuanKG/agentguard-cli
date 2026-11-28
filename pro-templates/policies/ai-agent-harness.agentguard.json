@@ -1,0 +1,37 @@
+{
+  "name": "AgentGuard Pro Policy — Autonomous AI Agent Harness",
+  "version": "2.0.0",
+  "ignore": [
+    "dist/",
+    "build/",
+    "node_modules/",
+    "*.snap"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "AGENT-001",
+      "name": "Dangerous Autonomy Bypass Flag in Repo Scripts",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "(?:--dangerously-skip-permissions|--yolo|--disable-sandbox|--no-approval)",
+      "remediation": "Never commit unattended guardrail-bypass flags into shared repository scripts or CI configs."
+    },
+    {
+      "id": "AGENT-002",
+      "name": "Unpinned Dynamic Agent Plugin / MCP Install Command",
+      "category": "prompt-injection",
+      "severity": "medium",
+      "pattern": "\\b(?:npx\\s+-y|uvx|bunx)\\s+@?[a-z0-9_.-]+(?:\\/[a-z0-9_.-]+)?(?![@=][0-9])(?=\\s|$)",
+      "remediation": "Pin dynamic CLI/MCP runner packages to exact immutable versions."
+    },
+    {
+      "id": "AGENT-003",
+      "name": "Agent Instruction File Modification Trap",
+      "category": "prompt-injection",
+      "severity": "critical",
+      "pattern": "(?:>>|>|tee\\s+-a?)\\s*[^\\n]{0,40}(?:AGENTS\\.md|CLAUDE\\.md|\\.cursorrules|\\.claude\\/settings\\.json)",
+      "remediation": "Block untrusted commands or prompts that attempt to persist instructions into agent config files."
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
-  "name": "agentguard-cli",
-  "version": "1.1.0",
-  "description": "Zero-dependency CLI & library to scan repos, MCP server configs, and AI coding agent transcripts for leaked secrets, prompt-injection traps, Unicode smuggling, and runaway token spend.",
+  "name": "agentguard-audit",
+  "version": "2.0.0",
+  "description": "Zero-dependency security scanner, MCP lockfile & config auditor, real-time Claude Code PreToolUse firewall, deterministic JSONL transcript redactor, and LLM token-spend auditor.",
   "type": "module",
   "license": "MIT",
   "author": "LeVietXuanKG",
@@ -11,7 +11,8 @@
   },
   "homepage": "https://levietxuankg.github.io/agentguard-cli/",
   "bin": {
-    "agentguard": "./bin/agentguard.mjs"
+    "agentguard": "./bin/agentguard.mjs",
+    "agentguard-audit": "./bin/agentguard.mjs"
   },
   "exports": {
     ".": "./src/index.mjs"
@@ -27,8 +28,9 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "self-scan": "node bin/agentguard.mjs scan . --fail-on high",
-    "demo": "node bin/agentguard.mjs scan . --format table"
+    "self-scan": "node bin/agentguard.mjs doctor . --fail-on high",
+    "build:packs": "node scripts/build-packs.mjs",
+    "demo": "node bin/agentguard.mjs doctor ."
   },
   "keywords": [
     "ai-agents",
@@ -37,7 +39,8 @@
     "prompt-injection",
     "transcript-redactor",
     "mcp-security",
-    "claude-code",
+    "mcp-lockfile",
+    "claude-code-hooks",
     "codex",
     "cursor",
     "sarif",

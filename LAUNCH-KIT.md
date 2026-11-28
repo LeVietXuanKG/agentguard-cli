@@ -1,85 +1,71 @@
-# AgentGuard CLI — 1-Click Publish & Monetization Launch Kit
+# AgentGuard Audit v2.0.0 — 1-Click Publish & Monetization Launch Kit
 
 > Prepared by Agent-3 for owner 1-click approval and publishing.
 
 ---
 
-## 1. Product Positioning & Pricing
+## 1. Product Positioning, npm Package & Pricing
 
-- **Product Name:** AgentGuard CLI (`v1.1.0`) + AgentGuard Pro Policy & CI Pack
-- **Public Demo Repo:** `https://github.com/LeVietXuanKG/agentguard-cli`
-- **Landing Page (GitHub Pages):** `https://levietxuankg.github.io/agentguard-cli/` (served directly from `docs/index.html`)
-- **Monetization Model (Open-Core + Instant Digital Pack):**
-  1. **MIT Open Source Core (`$0`):** Full zero-dependency CLI on GitHub/npm — drives organic installs, stars, and GitHub Sponsors conversions (`https://github.com/sponsors/LeVietXuanKG`).
-  2. **Pro Policy & CI Pack (`$19` one-time on Gumroad / LemonSqueezy / GitHub Sponsors):** Prebuilt enterprise `.agentguard.json` policy packs (Web3/Solana/EVM + SaaS), turnkey GitHub Actions SARIF + MCP gate workflows (`pro-templates/`), and HTML compliance audit templates.
-  3. **Team Compliance Pack (`$49` one-time):** Unlimited team seats + commercial invoice + custom MCP allowlist rules.
+- **Product Name:** AgentGuard Audit (`v2.0.0`) — Offline AI Coding Agent Security CLI + Pro/Team Policy Packs
+- **Public Repo:** `https://github.com/LeVietXuanKG/agentguard-cli`
+- **Live Sales & Interactive Playground Page:** `https://levietxuankg.github.io/agentguard-cli/` (LIVE `200 OK` on GitHub Pages!)
+- **Available npm Package Name:** **`agentguard-audit`** (verified `404 AVAILABLE` on npmjs.org on 2026-11-28; note `agentguard-cli` is already taken by an unrelated reverse proxy, so `package.json` uses `"name": "agentguard-audit"` with dual bins `agentguard` & `agentguard-audit`!)
+- **Works Today Without npm Publish:** `npx -y github:LeVietXuanKG/agentguard-cli doctor .`
+- **Monetization Model (Open-Core + Turnkey Digital Packs):**
+  1. **MIT Open Source Core (`$0`):** Drives organic GitHub stars, Show HN traffic, and GitHub Sponsors conversions (`https://github.com/sponsors/LeVietXuanKG`, already active & linked to Techcombank).
+  2. **Pro Policy & CI Pack (`$19` one-time on Gumroad / LemonSqueezy / GitHub Sponsors):** `dist-packs/agentguard-pro-pack-v2.0.0.tar.gz` — 4 industry `.agentguard.json` policy packs (SaaS, Web3/Solana/EVM, AI Harness, OSS Bounty), GitHub Actions Doctor+SARIF workflow, and drop-in Claude Code `PreToolUse` firewall config.
+  3. **Team Compliance Pack (`$49` one-time, unlimited seats):** `dist-packs/agentguard-team-pack-v2.0.0.tar.gz` — Everything in Pro + SOC2/HIPAA policy, curated MCP Allowlist baseline, PR Security Scorecard Comment Bot, GitLab CI workflow, and `org-audit.mjs` multi-repo CSV/Markdown compliance scanner.
 
 ---
 
 ## 2. 1-Click Publish Checklist (Owner Actions — ~5 Minutes Total)
 
-1. **Enable GitHub Pages (30 sec):**
-   - Go to `https://github.com/LeVietXuanKG/agentguard-cli/settings/pages`
-   - Source: `Deploy from a branch` -> Branch: `main` -> Folder: `/docs` -> Save.
-   - Live interactive demo page goes live at `https://levietxuankg.github.io/agentguard-cli/`.
-2. **Publish to npm (optional, 30 sec):**
+1. **Build Verified Release Archives (10 sec):**
+   ```bash
+   cd projects/product-agentguard-cli
+   npm run build:packs
+   ```
+   Outputs validated `dist-packs/agentguard-pro-pack-v2.0.0.tar.gz` and `dist-packs/agentguard-team-pack-v2.0.0.tar.gz` (or zip the two `dist-packs/agentguard-*-v2.0.0/` folders for Gumroad).
+2. **Publish `agentguard-audit@2.0.0` to npm (30 sec):**
    ```bash
    cd projects/product-agentguard-cli
    npm login
    npm publish --access public
    ```
-3. **Create Gumroad / LemonSqueezy Listing (3 min):**
-   - Zip `pro-templates/` + `README.md` + `LICENSE` as `agentguard-pro-policy-pack-v1.1.0.zip`.
-   - Price: `$19` (Pro) / `$49` (Team).
-   - Replace the two `Get Pro Pack ($19)` / `Get Team Pack ($49)` links in `docs/index.html` with your live Gumroad/LemonSqueezy checkout URLs (currently pointed safely to your active GitHub Sponsors page `https://github.com/sponsors/LeVietXuanKG` so buyers can already pay immediately!).
+3. **Create Gumroad / LemonSqueezy Product (3 min):**
+   - Upload `agentguard-pro-pack-v2.0.0` (`$19` tier) and `agentguard-team-pack-v2.0.0` (`$49` tier).
+   - Swap the two `Get Pro Pack ($19)` / `Get Team Pack ($49)` URLs in `docs/index.html` to your checkout links (currently pointed safely to your active GitHub Sponsors page `https://github.com/sponsors/LeVietXuanKG` so buyers can already pay today!).
+4. **Launch on Show HN / Reddit / X (1 min — copy ready below!).**
 
 ---
 
 ## 3. Ready-to-Post Launch Copy
 
-### Gumroad / LemonSqueezy Product Description
-**Title:** AgentGuard Pro — AI Coding Agent Security, MCP Audit & Transcript Redaction Pack
-
-**Body:**
-Running Claude Code, Codex, Cursor, or Antigravity on real production repos? One leaked `.env` inside a JSONL session transcript, one unpinned `npx -y` MCP server, or one Trojan Source bidi comment in a third-party README can compromise your keys or cloud accounts.
-
-**AgentGuard CLI** is a zero-dependency Node.js security tool built specifically for AI coding workflows:
-- **21 Secret & Wallet Detectors** (Anthropic, OpenAI, OpenRouter, Groq, AWS, GitHub, Stripe, Solana keypairs, EVM private keys, BIP-39 mnemonics, live Bearer tokens)
-- **8 MCP Server Config Security Audits** (`.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json` — flags hardcoded secrets, unpinned `npx`/`uvx`, root `/` mounts, `--dangerously-skip-permissions`, unencrypted HTTP)
-- **10 Prompt-Injection & Smuggling Rules** (Trojan Source bidi overrides, zero-width tags, hidden HTML/CSS directives, markdown image exfiltration beacons)
-- **Deterministic JSONL Transcript Redactor** (`[REDACTED:RULE:hash]`, optional `--strip-pii`, verified zero broken JSONL lines)
-- **Multi-Agent Token Spend & Prompt-Cache Savings Auditor** (Claude Code, Codex, Gemini/Antigravity + `--fail-above` CI budget gates)
-- **SARIF 2.1.0 + Staged Git Pre-Commit Hook + Interactive HTML Audit Dashboard**
-
-Includes lifetime access to the **Pro Policy & CI Pack** (enterprise `.agentguard.json` configs, Web3/SaaS custom rule templates, and ready-to-drop GitHub Actions SARIF + MCP workflows).
-
----
-
 ### Show HN Post
-**Title:** Show HN: AgentGuard – Zero-dependency CLI to audit MCP configs, redact agent JSONL logs, and catch prompt-injection traps
+**Title:** Show HN: AgentGuard v2 – Zero-dep CLI, MCP SHA-256 lockfile, and <5ms Claude Code PreToolUse firewall
 
 **Body:**
-I built AgentGuard (MIT, zero runtime deps, Node 20+) after seeing how easily AI coding agents (Claude Code, Codex, Cursor, Antigravity) accumulate live API keys, wallet keypairs, and personal paths inside local `.jsonl` transcripts and `.mcp.json` configs.
+I built AgentGuard Audit (`v2.0.0`, MIT, pure Node 20+, zero runtime dependencies) after running Claude Code, Codex, and MCP servers daily and realizing traditional secret scanners miss the actual AI-agent attack surface:
 
-What it does offline in ~50ms:
-- `agentguard scan --staged`: scans exact git-staged blobs for 21 secret patterns + 10 prompt-injection / Trojan Source bidi / zero-width / markdown beacon patterns, with SARIF 2.1.0 output
-- `agentguard mcp-audit .`: audits `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` for hardcoded tokens, unpinned `npx`/`uvx` packages, root `/` mounts, and `--dangerously-skip-permissions`
-- `agentguard redact session.jsonl --strip-pii`: deterministically scrubs secrets & personal paths while guaranteeing valid JSONL output
-- `agentguard cost ~/.claude/projects`: computes USD spend + prompt-cache savings across Claude, OpenAI, and Gemini logs
+- **Real-time Claude Code `PreToolUse` firewall (`agentguard init-claude-hook .`)**: reads hook JSON from stdin in <5ms offline and blocks `curl|bash`, `rm -rf /`, reads of `~/.ssh`/`keypair.json`/`.env`, or writes containing live API keys before the tool executes.
+- **MCP SHA-256 lockfile (`agentguard mcp-lock . --write / --verify`)**: pins every server in `.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json`, and `.codex/config.toml` (hashing env values so zero secrets touch git) to stop silent MCP rug-pulls in PRs and CI.
+- **Deep agent-config auditor (`agentguard mcp-audit .`)**: flags unpinned `npx`/`uvx` (`-p`/`--from`), hardcoded tokens, root `/` mounts, malicious `.claude/settings.json` hooks, `Bash(*)` wildcards, and `.vscode/tasks.json` `folderOpen` RCE traps — with SARIF 2.1.0 output.
+- **Structural JSONL transcript redactor (`agentguard redact session.jsonl --strip-pii`)**: parses JSONL objects recursively so JSON-escaped Windows paths, multiline PEMs, and 64-byte Solana arrays are redacted deterministically with zero broken JSONL lines.
+- **Unified `agentguard doctor .`**: A+ to F posture grade, merged SARIF, multi-provider LLM cost & cache-savings SVG chart, and printable HTML/CSV report.
 
-Repo + live client-side browser demo: https://github.com/LeVietXuanKG/agentguard-cli
-
-Would love feedback on additional MCP misconfigurations or agent transcript formats to support!
+Try immediately without installing: `npx -y github:LeVietXuanKG/agentguard-cli doctor .`
+Live client-side browser playground (including live JSONL redaction): https://levietxuankg.github.io/agentguard-cli/
+Repo: https://github.com/LeVietXuanKG/agentguard-cli
 
 ---
 
-### Reddit (`r/ClaudeAI`, `r/cursor`, `r/netsec`) / X Thread
-> Built a zero-dependency Node CLI (`agentguard`) for everyone running Claude Code / Cursor / Codex / MCP servers:
+### Reddit (`r/ClaudeAI`, `r/cursor`, `r/netsec`, `r/mcp`) / X Thread
+> Shipped **AgentGuard Audit v2.0** (MIT, 0 deps, pure Node 20+) for anyone running Claude Code, Codex, Cursor, or MCP servers:
 >
-> 1. Audits `.mcp.json` / `.cursor/mcp.json` for unpinned `npx -y` supply-chain risks, hardcoded tokens & root mounts
-> 2. Deterministically redacts secrets + local paths in `.jsonl` transcripts before sharing (keeps valid JSONL)
-> 3. Catches Trojan Source bidi overrides, zero-width prompt smuggling & markdown image exfil beacons
-> 4. Tracks token spend + prompt-cache savings across Claude / OpenAI / Gemini logs
+> 1. **Real-time Claude Code `PreToolUse` firewall (<5ms offline):** blocks `curl|sh`, `rm -rf /`, `~/.ssh` reads & leaked key writes before execution (`agentguard init-claude-hook .`)
+> 2. **MCP SHA-256 Lockfile:** detects silent MCP rug-pulls across `.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json` & `.codex/config.toml` (`agentguard mcp-lock . --verify`)
+> 3. **Structural JSONL Redactor:** deterministically scrubs 28 secret classes + PII paths/emails with 0 broken JSONL lines
+> 4. **Prompt-Injection & MCP `<IMPORTANT>` Tool-Poisoning Scanner** + **LLM Spend & Cache-Savings Tracker**
 >
-> 100% local, MIT open source, 0 deps, includes a live client-side browser demo:
-> https://github.com/LeVietXuanKG/agentguard-cli
+> Live browser playground (zero backend): https://levietxuankg.github.io/agentguard-cli/
+> Repo: https://github.com/LeVietXuanKG/agentguard-cli

@@ -18,7 +18,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Run unit & CLI integration tests
         run: npm test
-      - name: Self-scan repository (secrets & prompt injections)
+      - name: Self-scan repository (Doctor: secrets, injections, MCP & hooks)
         run: npm run self-scan
-      - name: Verify SARIF 2.1.0 output
-        run: node bin/agentguard.mjs scan . --format sarif > /tmp/agentguard.sarif && node -e 'const s = JSON.parse(require("fs").readFileSync("/tmp/agentguard.sarif","utf8")); if (s.version !== "2.1.0") process.exit(1); console.log("SARIF OK:", s.runs[0].results.length, "results");'
+      - name: Verify Doctor SARIF 2.1.0 output
+        run: node bin/agentguard.mjs doctor . --format sarif > /tmp/agentguard.sarif && node -e 'const s = JSON.parse(require("fs").readFileSync("/tmp/agentguard.sarif","utf8")); if (s.version !== "2.1.0" || s.runs[0].tool.driver.rules.length < 50) process.exit(1); console.log("SARIF OK:", s.runs[0].tool.driver.rules.length, "rules,", s.runs[0].results.length, "results");'
+      - name: Verify Pro & Team Policy Packs build cleanly
+        run: npm run build:packs
+      - name: Verify npm package tarball contents
+        run: npm pack --dry-run

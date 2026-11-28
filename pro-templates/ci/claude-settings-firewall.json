@@ -1,0 +1,16 @@
+{
+  "$comment": "Drop into .claude/settings.local.json (or run 'agentguard init-claude-hook .') to enforce real-time PreToolUse firewall checks before Bash/Write/Edit/WebFetch.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --no-install agentguard-audit guard-stdin --block-on high"
+          }
+        ]
+      }
+    ]
+  }
+}

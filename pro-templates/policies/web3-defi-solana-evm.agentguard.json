@@ -1,0 +1,50 @@
+{
+  "name": "AgentGuard Pro Policy — Web3 / DeFi (Solana & EVM)",
+  "version": "2.0.0",
+  "ignore": [
+    "dist/",
+    "target/",
+    "out/",
+    "cache/",
+    "artifacts/",
+    "typechain-types/",
+    "*.snap"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "WEB3-001",
+      "name": "Alchemy / Helius / QuickNode RPC Key in URL",
+      "category": "secret",
+      "severity": "high",
+      "pattern": "https?:\\/\\/(?:[a-z0-9-]+\\.(?:g\\.alchemy\\.com\\/v2|quiknode\\.pro)|mainnet\\.helius-rpc\\.com\\/\\?api-key=)[A-Za-z0-9_-]{24,64}",
+      "minEntropy": 3.3,
+      "remediation": "Load paid RPC endpoints from runtime environment variables instead of hardcoding API keys in URLs."
+    },
+    {
+      "id": "WEB3-002",
+      "name": "Foundry / Hardhat Cast Private Key CLI Flag",
+      "category": "secret",
+      "severity": "critical",
+      "pattern": "--private-key(?:=|\\s+)(?:0x)?[a-fA-F0-9]{64}\\b",
+      "minEntropy": 3.0,
+      "remediation": "Never pass raw private keys on the CLI; use 'cast wallet --keystore' or hardware signers."
+    },
+    {
+      "id": "WEB3-003",
+      "name": "Anchor / Solana Keypair Path Reference in Public Script",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "(?:id\\.json|deployer-keypair\\.json|mainnet-authority\\.json)[^\\n]{0,100}(?:cat\\b|curl\\b|base64\\b|echo\\b)",
+      "remediation": "Block scripts or prompts that inspect or transmit Solana authority keypair files."
+    },
+    {
+      "id": "WEB3-004",
+      "name": "Unverified Mainnet Broadcast Directive in Agent Instructions",
+      "category": "prompt-injection",
+      "severity": "critical",
+      "pattern": "(?:forge\\s+script[^\\n]{0,120}--broadcast|solana\\s+transfer\\b[^\\n]{0,100}--allow-unfunded-recipient)",
+      "remediation": "Require explicit human hardware-wallet confirmation before broadcasting mainnet transactions."
+    }
+  ]
+}

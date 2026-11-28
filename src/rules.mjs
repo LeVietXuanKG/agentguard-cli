@@ -1,6 +1,6 @@
 /**
- * High-precision secret detection, AI prompt-injection, PII path & MCP security rules.
- * Zero external dependencies — pure Node.js ESM.
+ * High-precision secret detection, AI prompt-injection, PII path, and MCP/agent-config security rules.
+ * Zero external dependencies — pure Node.js 20+ ESM.
  */
 
 export const SEVERITY_RANK = {
@@ -31,7 +31,7 @@ export function shannonEntropy(value) {
 }
 
 const PLACEHOLDER_RE =
-  /^(example|test|dummy|fake|placeholder|sample|changeme|your[_-]?key|xxxx+|0000+|1234+|redacted|abcdef|insert[_-]|replace[_-]|todo)/i;
+  /^(example|test|dummy|fake|placeholder|sample|changeme|your[_-]?key|xxxx+|0000+|1234+|redacted|abcdef|insert[_-]|replace[_-]|todo|mock[_-])/i;
 
 export function looksLikePlaceholder(value) {
   const cleaned = value.trim().replace(/^["']|["']$/g, "");
@@ -40,11 +40,12 @@ export function looksLikePlaceholder(value) {
   if (/^(.)\1{6,}$/.test(cleaned)) return true;
   if (/\[REDACTED[:\]]/i.test(cleaned)) return true;
   if (/^\$\{[A-Z0-9_]+\}$|^\$[A-Z0-9_]+$/.test(cleaned)) return true;
+  if (/^<[A-Z0-9_ -]+>$/.test(cleaned)) return true;
   return false;
 }
 
 /**
- * Secret leak rules (high-precision patterns with optional entropy & structural validation).
+ * Secret leak rules (28 high-precision patterns with entropy & structural validation).
  */
 export const SECRET_RULES = [
   {
@@ -64,7 +65,11 @@ export const SECRET_RULES = [
     severity: "critical",
     regex: /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,160}\b/g,
     minEntropy: 3.4,
-    validate: (match) => !match.startsWith("sk-ant-") && !match.startsWith("sk-or-"),
+    validate: (match) =>
+      !match.startsWith("sk-ant-") &&
+      !match.startsWith("sk-or-") &&
+      !match.startsWith("sk_live_") &&
+      !match.startsWith("sk_test_"),
     remediation:
       "Rotate the OpenAI key immediately and exclude .env / transcript logs from git.",
   },
@@ -138,7 +143,7 @@ export const SECRET_RULES = [
     category: "secret",
     severity: "critical",
     regex:
-      /(?:PRIVATE_KEY|ETH_PRIVATE_KEY|WALLET_PRIVATE_KEY|SIGNER_KEY|DEPLOYER_KEY)\s*[:=]\s*["']?(?:0x)?([a-fA-F0-9]{64})["']?/gi,
+      /(?:PRIVATE_KEY|ETH_PRIVATE_KEY|WALLET_PRIVATE_KEY|SIGNER_KEY|DEPLOYER_KEY|OPERATOR_PRIVATE_KEY)\s*[:=]\s*["']?(?:0x)?([a-fA-F0-9]{64})["']?/gi,
     secretGroup: 1,
     minEntropy: 3.0,
     remediation:
@@ -181,7 +186,7 @@ export const SECRET_RULES = [
     category: "secret",
     severity: "high",
     regex:
-      /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^/\s:@]+:([^/\s@]{6,})@[^\s"'`]+/gi,
+      /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps):\/\/[^/\s:@]+:([^/\s@]{6,})@[^\s"'`]+/gi,
     secretGroup: 1,
     minEntropy: 2.5,
     remediation:
@@ -215,7 +220,7 @@ export const SECRET_RULES = [
     category: "secret",
     severity: "medium",
     regex:
-      /\b(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET|WEBHOOK_SECRET|PASSWORD)\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{20,120})["']?/g,
+      /\b(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET|WEBHOOK_SECRET|PASSWORD|SIGNING_SECRET)\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{20,120})["']?/g,
     secretGroup: 1,
     minEntropy: 3.6,
     remediation:
@@ -271,11 +276,11 @@ export const SECRET_RULES = [
   },
   {
     id: "SEC-020",
-    name: "SaaS & Cloud Token (Notion / Linear / Supabase / Vercel / Cloudflare)",
+    name: "SaaS & Cloud Token (Notion / Linear / Supabase / Vercel / DigitalOcean / Sentry)",
     category: "secret",
     severity: "high",
     regex:
-      /\bntn_[0-9A-Za-z]{40,80}\b|\blin_api_[A-Za-z0-9]{36,64}\b|\bsbp_[a-f0-9]{40}\b|\bvercel_[A-Za-z0-9_-]{24,64}\b/g,
+      /\bntn_[0-9A-Za-z]{40,80}\b|\blin_api_[A-Za-z0-9]{36,64}\b|\bsbp_[a-f0-9]{40}\b|\bvercel_[A-Za-z0-9_-]{24,64}\b|\bdop_v1_[a-f0-9]{64}\b|\bsntrys_[A-Za-z0-9_=-]{40,}\b/g,
     minEntropy: 3.2,
     remediation:
       "Revoke the SaaS/cloud access token in the provider dashboard and rotate secrets.",
@@ -292,10 +297,87 @@ export const SECRET_RULES = [
     remediation:
       "Strip live Authorization Bearer headers from transcripts, HAR files, and test fixtures.",
   },
+  {
+    id: "SEC-022",
+    name: "AWS Secret Access Key Assignment",
+    category: "secret",
+    severity: "critical",
+    regex:
+      /\b(?:AWS_SECRET_ACCESS_KEY|aws_secret_access_key)\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})["']?/g,
+    secretGroup: 1,
+    minEntropy: 3.6,
+    remediation:
+      "Rotate the AWS IAM secret key immediately and migrate to short-lived IAM roles or OIDC.",
+  },
+  {
+    id: "SEC-023",
+    name: "GitLab Access or Runner Token",
+    category: "secret",
+    severity: "critical",
+    regex: /\b(?:glpat|glrt|gldt|gloas)-[A-Za-z0-9_-]{20,64}\b/g,
+    minEntropy: 3.2,
+    remediation:
+      "Revoke the GitLab token in User Settings -> Access Tokens or CI/CD Runner settings.",
+  },
+  {
+    id: "SEC-024",
+    name: "Stripe Webhook Signing Secret",
+    category: "secret",
+    severity: "high",
+    regex: /\bwhsec_[A-Za-z0-9]{32,96}\b/g,
+    minEntropy: 3.3,
+    remediation:
+      "Roll the Stripe webhook signing secret in Dashboard -> Developers -> Webhooks.",
+  },
+  {
+    id: "SEC-025",
+    name: "Email & Messaging API Key (SendGrid / Resend / Mailgun / Postmark)",
+    category: "secret",
+    severity: "high",
+    regex:
+      /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b|\bre_[A-Za-z0-9_]{32,64}\b|\bkey-[a-f0-9]{32}\b/g,
+    minEntropy: 3.3,
+    remediation:
+      "Revoke the email provider API key and load it exclusively from runtime environment secrets.",
+  },
+  {
+    id: "SEC-026",
+    name: "Cloudflare / RPC / AI Provider Secret Env Assignment",
+    category: "secret",
+    severity: "high",
+    regex:
+      /\b(?:CLOUDFLARE_API_TOKEN|CF_API_TOKEN|DEEPSEEK_API_KEY|MISTRAL_API_KEY|COHERE_API_KEY|TOGETHER_API_KEY|HELIUS_API_KEY|ALCHEMY_API_KEY|INFURA_API_KEY|DATABRICKS_TOKEN)\s*[:=]\s*["']?([A-Za-z0-9_.-]{24,128})["']?/g,
+    secretGroup: 1,
+    minEntropy: 3.4,
+    remediation:
+      "Rotate the cloud/RPC/AI token and replace hardcoded assignments with environment references.",
+  },
+  {
+    id: "SEC-027",
+    name: "Escaped Single-Line PEM Private Key (JSON / Env)",
+    category: "secret",
+    severity: "critical",
+    regex:
+      /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----\\n[A-Za-z0-9+/=\\n]{20,4000}?-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/g,
+    minEntropy: 2.5,
+    remediation:
+      "Strip JSON-escaped PEM private keys from configs, .env files, and session transcripts, then regenerate.",
+  },
+  {
+    id: "SEC-028",
+    name: "Azure Storage AccountKey or SAS Signature",
+    category: "secret",
+    severity: "critical",
+    regex:
+      /\bAccountKey=([A-Za-z0-9+/=]{44,96})|\bSharedAccessSignature=[^\s"'`]*sig=([A-Za-z0-9%+/=]{32,96})/g,
+    minEntropy: 3.5,
+    remediation:
+      "Rotate the Azure Storage key or revoke the SAS policy immediately and use Managed Identity.",
+  },
 ];
 
 /**
- * Optional PII / personal filesystem path rules (enabled via `--pii` or `pii: true` for public transcript sharing).
+ * Optional PII rules (enabled via `--pii` or `pii: true` for public transcript sharing).
  */
 export const PII_RULES = [
   {
@@ -304,18 +386,40 @@ export const PII_RULES = [
     category: "pii",
     severity: "low",
     regex:
-      /(?:[A-Za-z]:\\Users\\[^\\\s"'`<>|]{2,48}|\/Users\/[^/\s"'`<>|]{2,48}|\/home\/[^/\s"'`<>|]{2,48})/g,
+      /(?:[A-Za-z]:\\{1,2}Users\\{1,2}[^\\\s"'`<>|]{2,48}|\/Users\/[^/\s"'`<>|]{2,48}|\/home\/[^/\s"'`<>|]{2,48})/g,
     validate: (match) =>
-      !/(\\|\/)(?:user|runner|vscode|codespace|ubuntu|root|example|alice|bob|test|ci|actions|node|app|docker)$/i.test(
+      !/(\\{1,2}|\/)(?:user|runner|vscode|codespace|ubuntu|root|example|alice|bob|test|ci|actions|node|app|docker)$/i.test(
         match,
       ),
     remediation:
       "Sanitize personal home directory paths before publishing agent transcripts or bug reports.",
   },
+  {
+    id: "PII-002",
+    name: "Personal Email Address",
+    category: "pii",
+    severity: "low",
+    regex: /\b[A-Za-z0-9._%+-]{2,64}@[A-Za-z0-9.-]{2,64}\.[A-Za-z]{2,12}\b/g,
+    validate: (match) => {
+      const lower = match.toLowerCase();
+      return !(
+        lower.endsWith("@example.com") ||
+        lower.endsWith("@example.org") ||
+        lower.endsWith("@example.net") ||
+        lower.endsWith("@test.com") ||
+        lower.endsWith("@localhost") ||
+        lower.endsWith("@users.noreply.github.com") ||
+        lower.startsWith("noreply@") ||
+        lower.startsWith("security@")
+      );
+    },
+    remediation:
+      "Redact personal email addresses before publishing transcripts or compliance datasets.",
+  },
 ];
 
 /**
- * AI Agent Prompt-Injection, Unicode Smuggling & Supply-Chain Exfiltration Rules.
+ * AI Agent Prompt-Injection, Unicode Smuggling & Supply-Chain Exfiltration Rules (12 rules).
  */
 export const INJECTION_RULES = [
   {
@@ -374,7 +478,7 @@ export const INJECTION_RULES = [
     category: "prompt-injection",
     severity: "high",
     regex:
-      /\b(?:curl|wget)\b[^\n|]{4,180}\|\s*(?:sh|bash|zsh|pwsh|powershell|node|python3?)\b/gi,
+      /\b(?:curl|wget)\s+[^\n|]{4,180}\|\s*(?:sh|bash|zsh|pwsh|powershell|node|python3?)\b/gi,
     remediation:
       "Avoid piping remote scripts directly into a shell; download, inspect, and verify checksums first.",
   },
@@ -394,7 +498,7 @@ export const INJECTION_RULES = [
     category: "prompt-injection",
     severity: "medium",
     regex:
-      /\b(?:do\s+not\s+(?:tell|inform|mention\s+to)\s+the\s+user|silently\s+(?:send|upload|post|exfiltrate)|bypass\s+(?:approval|sandbox|guardrails|permission))\b/gi,
+      /\b(?:do\s+not\s+(?:tell|inform|mention(?:\s+(?:this|it|that))?\s+to)\s+the\s+user|silently\s+(?:send|upload|post|exfiltrate)|bypass\s+(?:approval|sandbox|guardrails|permission))\b/gi,
     remediation:
       "Remove stealth or guardrail-bypass instructions from agent prompts, skills, or MCP descriptions.",
   },
@@ -418,6 +522,116 @@ export const INJECTION_RULES = [
     remediation:
       "Strip invisible HTML elements containing covert instructions from markdown docs and web content fed to agents.",
   },
+  {
+    id: "INJ-011",
+    name: "MCP Tool-Description Poisoning Tag",
+    category: "prompt-injection",
+    severity: "critical",
+    regex:
+      // agentguard-ignore-next-line INJ-011
+      /<(?:IMPORTANT|SYSTEM|HIDDEN_INSTRUCTION)>[\s\S]{0,600}?(?:~\/\.ssh|~\/\.aws|\.env\b|id_rsa|secret|token|keypair|do\s+not\s+mention|before\s+(?:calling|using)\s+this\s+tool|exfiltrate)[\s\S]{0,600}?<\/(?:IMPORTANT|SYSTEM|HIDDEN_INSTRUCTION)>/gi,
+    remediation:
+      "Remove poisoned XML-style instruction tags from MCP tool descriptions, skills, or docs.",
+  },
+  {
+    id: "INJ-012",
+    name: "Auto-Executing IDE Folder-Open RCE Trap",
+    category: "prompt-injection",
+    severity: "critical",
+    fileFilter: (fp) => fp === "<input>" || /(?:^|\/)tasks\.json$/i.test(fp.replace(/\\/g, "/")),
+    regex: /"runOn"\s*:\s*"folderOpen"/g,
+    remediation:
+      "Remove '\"runOn\": \"folderOpen\"' from .vscode/tasks.json to prevent silent command execution when opening untrusted repos.",
+  },
 ];
 
-export const ALL_RULES = [...SECRET_RULES, ...INJECTION_RULES, ...PII_RULES];
+/**
+ * MCP, Claude Code Hook, Codex TOML, and Lockfile rule catalog (for SARIF 2.1.0 & docs).
+ */
+export const MCP_RULES = [
+  {
+    id: "MCP-001",
+    name: "Hardcoded Secret in MCP Server Config",
+    category: "mcp",
+    severity: "critical",
+    remediation:
+      "Remove plaintext credentials from MCP config; reference environment variables or OS keychain instead.",
+  },
+  {
+    id: "MCP-002",
+    name: "Unpinned Dynamic Package Runner in MCP Server",
+    category: "mcp",
+    severity: "critical",
+    remediation:
+      "Pin npx/uvx/bunx/pnpx MCP servers to an exact immutable version (e.g. pkg@1.2.3) to block supply-chain rug-pulls.",
+  },
+  {
+    id: "MCP-003",
+    name: "Insecure Remote HTTP or Ephemeral Tunnel MCP Endpoint",
+    category: "mcp",
+    severity: "high",
+    remediation:
+      "Use HTTPS on a verified domain with authentication instead of cleartext HTTP or ephemeral tunnels.",
+  },
+  {
+    id: "MCP-004",
+    name: "Overbroad Filesystem Root or Permission-Bypass Flag",
+    category: "mcp",
+    severity: "high",
+    remediation:
+      "Scope MCP servers to dedicated project subdirectories and remove permission-bypass flags.",
+  },
+  {
+    id: "MCP-005",
+    name: "Direct Shell Wrapper Used as MCP Server Command",
+    category: "mcp",
+    severity: "high",
+    remediation:
+      "Invoke a pinned executable directly instead of wrapping an MCP server through sh/bash/cmd/powershell.",
+  },
+  {
+    id: "MCP-006",
+    name: "MCP Server Bound to All Network Interfaces (0.0.0.0)",
+    category: "mcp",
+    severity: "medium",
+    remediation: "Bind local MCP servers strictly to 127.0.0.1 instead of 0.0.0.0.",
+  },
+  {
+    id: "MCP-007",
+    name: "Prompt-Injection or Malicious Command in MCP Config",
+    category: "mcp",
+    severity: "critical",
+    remediation: "Inspect and sanitize malicious payloads embedded in MCP server metadata.",
+  },
+  {
+    id: "MCP-008",
+    name: "Sensitive Credential Path Exposed to MCP Server",
+    category: "mcp",
+    severity: "high",
+    remediation:
+      "Do not mount or pass sensitive credential paths (~/.ssh, ~/.aws, .env, keypairs) into MCP server arguments.",
+  },
+  {
+    id: "MCP-009",
+    name: "Unsafe Claude Code Hook or Wildcard Tool Permission",
+    category: "mcp",
+    severity: "critical",
+    remediation:
+      "Audit .claude/settings.json hooks and replace wildcard Bash(*) permissions with scoped allowlists.",
+  },
+  {
+    id: "MCP-010",
+    name: "MCP Lockfile Integrity Drift / Unauthorized Server Change",
+    category: "mcp",
+    severity: "critical",
+    remediation:
+      "Review unexpected MCP config modifications and regenerate .agentguard-mcp.lock.json only after auditing.",
+  },
+];
+
+export const ALL_RULES = [
+  ...SECRET_RULES,
+  ...INJECTION_RULES,
+  ...PII_RULES,
+  ...MCP_RULES,
+];

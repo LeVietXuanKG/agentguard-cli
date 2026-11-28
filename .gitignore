@@ -1,4 +1,6 @@
 node_modules/
-*.log
+dist-packs/
+*.tgz
 agentguard-report.html
+*.sarif
 .DS_Store

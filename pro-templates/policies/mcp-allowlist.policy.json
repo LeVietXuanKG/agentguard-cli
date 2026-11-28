@@ -1,0 +1,40 @@
+{
+  "policyVersion": "2.0.0",
+  "description": "Curated Team MCP Allowlist & Security Baseline — require pinned versions, localhost-only dev URLs, and zero hardcoded env credentials.",
+  "requirements": {
+    "requirePinnedPackageVersions": true,
+    "disallowShellWrappers": true,
+    "disallowWildcardHostBinding": true,
+    "requireHttpsForRemoteServers": true,
+    "requireMcpLockfileInCi": true,
+    "blockedFlags": [
+      "--dangerously-skip-permissions",
+      "--allow-all",
+      "--no-sandbox",
+      "--yolo",
+      "--trust-all",
+      "--disable-auth"
+    ],
+    "blockedMountPaths": ["/", "/*", "~", "$HOME", "C:\\", "~/.ssh", "~/.aws", "~/.gnupg"]
+  },
+  "approvedServers": {
+    "filesystem-scoped": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2026.1.0", "./src"],
+      "notes": "Scoped strictly to ./src rather than workspace root or home directory."
+    },
+    "github-pinned": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github@2026.1.0"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+      },
+      "notes": "Token injected at runtime via OS environment; never committed."
+    },
+    "postgres-readonly": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres@2026.1.0", "${READONLY_DATABASE_URL}"],
+      "notes": "Use a dedicated read-only replica role."
+    }
+  }
+}

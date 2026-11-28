@@ -6,36 +6,45 @@ import {
   analyzeCosts,
   auditMcpConfigs,
   discoverAgentArtifacts,
+  evaluateGuardEvent,
   generateHtmlReport,
+  installClaudeFirewallHook,
   installPreCommitHook,
   redactFile,
+  runDoctor,
   scanDirectory,
   scanGitStaged,
+  suggestMcpFixes,
   toSarif,
+  verifyMcpLockfile,
+  writeMcpLockfile,
 } from "../src/index.mjs";
 
-const VERSION = "1.1.0";
+const VERSION = "2.0.0";
 
-const HELP = `AgentGuard v${VERSION} — Security, MCP Audit, Transcript Redaction & Cost CLI for AI Coding Agents
+const HELP = `AgentGuard Audit v${VERSION} — Zero-Dependency Security, MCP Lockfile, Claude Firewall & Cost CLI for AI Coding Agents
 
 Usage:
-  agentguard scan [path]       [--staged] [--format table|json|sarif] [--fail-on critical|high|medium|low] [--pii] [--no-secrets] [--no-injections] [--quiet]
-  agentguard mcp-audit [path]  [--format table|json] [--fail-on critical|high|medium|low] [--quiet]
-  agentguard discover [dir]    [--home <dir>] [--format table|json]
-  agentguard redact <file>     [--out <file> | --in-place] [--dry-run] [--strip-pii] [--redact <literal>]
-  agentguard cost [path]       [--threshold <usd>] [--fail-above <usd>] [--format table|json]
-  agentguard report [path]     [--out agentguard-report.html] [--cost <log-path>] [--no-mcp]
-  agentguard init-hook [dir]   Install a local .git/hooks/pre-commit security guard
+  agentguard doctor [path]          [--format table|json|sarif] [--fail-on critical|high|medium|low] [--pii] [--cost <path>] [--html <out.html>] [--verify-lock] [--no-mcp] [--quiet]
+  agentguard scan [path]            [--staged] [--format table|json|sarif] [--fail-on critical|high|medium|low] [--pii] [--no-secrets] [--no-injections] [--quiet]
+  agentguard mcp-audit [path]       [--format table|json|sarif] [--fail-on critical|high|medium|low] [--suggest-fixes] [--quiet]
+  agentguard mcp-lock [dir]         [--write | --verify] [--lock <file>] [--format table|json]
+  agentguard guard-stdin            [--block-on critical|high|medium|low]   (Real-time Claude Code PreToolUse firewall reading stdin JSON)
+  agentguard discover [dir]         [--home <dir>] [--format table|json]
+  agentguard redact <file>          [--out <file> | --in-place] [--dry-run] [--strip-pii] [--redact <literal>]
+  agentguard cost [path]            [--threshold <usd>] [--fail-above <usd>] [--format table|json]
+  agentguard report [path]          [--out agentguard-report.html] [--cost <log-path>] [--no-mcp]
+  agentguard init-hook [dir]        Install a local .git/hooks/pre-commit security guard
+  agentguard init-claude-hook [dir] Install a real-time Claude Code PreToolUse firewall into .claude/settings.local.json
 
 Examples:
-  agentguard scan . --fail-on high
+  agentguard doctor . --fail-on high
   agentguard scan --staged --fail-on high
-  agentguard scan . --format sarif > agentguard.sarif
-  agentguard mcp-audit . --fail-on high
-  agentguard discover
+  agentguard mcp-audit . --format sarif > mcp.sarif
+  agentguard mcp-lock . --write && agentguard mcp-lock . --verify
   agentguard redact transcript.jsonl --strip-pii --out transcript.clean.jsonl
   agentguard cost ~/.claude/projects --threshold 5 --fail-above 25
-  agentguard report . --out audit-report.html
+  agentguard init-claude-hook .
 `;
 
 const BOOLEAN_FLAGS = new Set([
@@ -48,6 +57,10 @@ const BOOLEAN_FLAGS = new Set([
   "pii",
   "strip-pii",
   "staged",
+  "write",
+  "verify",
+  "verify-lock",
+  "suggest-fixes",
 ]);
 
 function parseArgs(argv) {
@@ -90,8 +103,35 @@ function checkFailOn(findings, failOnValue) {
       `Invalid --fail-on severity: ${failOnValue} (expected critical|high|medium|low)`,
     );
   }
-  const hit = findings.some((f) => SEVERITY_RANK[f.severity] >= minRank);
+  const hit = findings.some((f) => (SEVERITY_RANK[f.severity] || 0) >= minRank);
   if (hit) process.exit(2);
+}
+
+function printDoctorTable(res) {
+  console.log(`\nAgentGuard Doctor — ${res.target}`);
+  console.log(
+    `Grade: ${res.grade} | Risk Score: ${res.riskScore}/100 | Files: ${res.filesScanned} | MCP Configs: ${res.mcpConfigsAudited} (${res.mcpServersAudited} servers) | Lockfile: ${res.lockfileStatus}`,
+  );
+  console.log(
+    `Findings: ${res.findings.length} (Critical: ${res.summary.critical}, High: ${res.summary.high}, Medium: ${res.summary.medium}, Low: ${res.summary.low})\n`,
+  );
+  if (res.cost) {
+    console.log(
+      `Token Spend: $${res.cost.totalCostUsd.toFixed(4)} (Cache Saved: $${res.cost.cacheSavingsUsd.toFixed(4)}, ${res.cost.totalTokens.toLocaleString()} tokens)\n`,
+    );
+  }
+  if (res.findings.length === 0) {
+    console.log("PASS: Grade A+ — zero security risks detected.");
+    return;
+  }
+  for (const f of res.findings) {
+    const loc = f.server
+      ? `${f.file} (server: ${f.server}, line ${f.line || 1})`
+      : `${f.file}:${f.line}:${f.column}`;
+    console.log(`[${f.severity.toUpperCase()}] ${f.ruleId} ${f.ruleName} @ ${loc}`);
+    console.log(`   Match: ${f.snippet}`);
+    console.log(`   Fix:   ${f.remediation}`);
+  }
 }
 
 function printScanTable(res) {
@@ -113,17 +153,17 @@ function printScanTable(res) {
 }
 
 function printMcpTable(res) {
-  console.log(`\nAgentGuard MCP Security Audit — ${res.target}`);
+  console.log(`\nAgentGuard MCP & Agent-Config Security Audit — ${res.target}`);
   console.log(
     `Configs audited: ${res.configsAudited} | MCP servers: ${res.serversAudited} | Risk score: ${res.riskScore}/100 | Findings: ${res.findings.length}\n`,
   );
   if (res.findings.length === 0) {
-    console.log("PASS: No MCP security misconfigurations detected.");
+    console.log("PASS: No MCP or agent-hook security misconfigurations detected.");
     return;
   }
   for (const f of res.findings) {
     console.log(
-      `[${f.severity.toUpperCase()}] ${f.ruleId} ${f.ruleName} @ ${f.file} (server: ${f.server})`,
+      `[${f.severity.toUpperCase()}] ${f.ruleId} ${f.ruleName} @ ${f.file}:${f.line || 1} (${f.server})`,
     );
     console.log(`   Detail: ${f.snippet}`);
     console.log(`   Fix:    ${f.remediation}`);
@@ -183,6 +223,41 @@ function main() {
   }
 
   try {
+    if (cmd === "doctor") {
+      const target = positional[1] || ".";
+      const format = (flags.format || "table").toLowerCase();
+      const res = runDoctor(target, {
+        pii: Boolean(flags.pii),
+        noMcp: Boolean(flags["no-mcp"]),
+        verifyLock: Boolean(flags["verify-lock"]),
+        lockPath: flags.lock,
+        costPath: flags.cost,
+      });
+
+      if (flags.html) {
+        const htmlOut = path.resolve(flags.html);
+        const html = generateHtmlReport(res.scan, res.cost, res.mcp, res.lock);
+        fs.mkdirSync(path.dirname(htmlOut), { recursive: true });
+        fs.writeFileSync(htmlOut, html, "utf8");
+      }
+
+      if (!flags.quiet) {
+        if (format === "json") {
+          console.log(JSON.stringify(res, null, 2));
+        } else if (format === "sarif") {
+          console.log(JSON.stringify(toSarif(res), null, 2));
+        } else {
+          printDoctorTable(res);
+          if (flags.html) {
+            console.log(`\nHTML report written to ${path.resolve(flags.html)}`);
+          }
+        }
+      }
+
+      checkFailOn(res.findings, flags["fail-on"]);
+      return;
+    }
+
     if (cmd === "scan") {
       const target = positional[1] || ".";
       const format = (flags.format || "table").toLowerCase();
@@ -217,12 +292,71 @@ function main() {
       if (!flags.quiet) {
         if (format === "json") {
           console.log(JSON.stringify(result, null, 2));
+        } else if (format === "sarif") {
+          console.log(JSON.stringify(toSarif(result), null, 2));
         } else {
           printMcpTable(result);
         }
       }
 
+      if (flags["suggest-fixes"] && fs.statSync(path.resolve(target)).isFile()) {
+        const parsed = JSON.parse(fs.readFileSync(path.resolve(target), "utf8"));
+        const { fixed, changes } = suggestMcpFixes(parsed);
+        console.log("\nSuggested Safe Fixes:");
+        for (const c of changes) console.log(`  - ${c}`);
+        console.log(JSON.stringify(fixed, null, 2));
+      }
+
       checkFailOn(result.findings, flags["fail-on"]);
+      return;
+    }
+
+    if (cmd === "mcp-lock") {
+      const dir = positional[1] || ".";
+      const format = (flags.format || "table").toLowerCase();
+      if (flags.verify) {
+        const res = verifyMcpLockfile(dir, flags.lock);
+        if (format === "json") {
+          console.log(JSON.stringify(res, null, 2));
+        } else if (res.ok) {
+          console.log(
+            `PASS: MCP lockfile verified (${res.serverCount} server(s), ${res.currentIntegrity}).`,
+          );
+        } else {
+          console.log(`FAIL: MCP lockfile integrity drift detected (${res.lockPath}):`);
+          for (const f of res.findings) {
+            console.log(`  [${f.severity.toUpperCase()}] ${f.ruleId} ${f.ruleName}: ${f.snippet}`);
+          }
+        }
+        if (!res.ok) process.exit(2);
+        return;
+      }
+
+      const { lockPath, lock } = writeMcpLockfile(dir, flags.lock);
+      if (format === "json") {
+        console.log(JSON.stringify({ lockPath, ...lock }, null, 2));
+      } else {
+        console.log(
+          `MCP lockfile written to ${lockPath} (${lock.serverCount} server(s), ${lock.integrity}).`,
+        );
+      }
+      return;
+    }
+
+    if (cmd === "guard-stdin") {
+      const raw = fs.readFileSync(0, "utf8").trim();
+      if (!raw) {
+        console.log(JSON.stringify({ decision: "allow", reason: "Empty stdin." }));
+        return;
+      }
+      const event = JSON.parse(raw);
+      const res = evaluateGuardEvent(event, { blockOn: flags["block-on"] || "high" });
+      if (res.decision === "block") {
+        console.error(res.reason);
+        console.log(JSON.stringify(res));
+        process.exit(2);
+      }
+      console.log(JSON.stringify(res));
       return;
     }
 
@@ -246,7 +380,8 @@ function main() {
       const res = redactFile(input, {
         outPath: flags.out,
         inPlace: Boolean(flags["in-place"]),
-        dryRun: Boolean(flags["dry-run"]) || (!flags.out && !flags["in-place"]),
+        dryRun:
+          Boolean(flags["dry-run"]) || (!flags.out && !flags["in-place"]),
         stripPii: Boolean(flags["strip-pii"]),
         extraLiterals: flags.redact || [],
       });
@@ -266,7 +401,9 @@ function main() {
       if (flags["fail-above"] !== undefined) {
         const cap = Number(flags["fail-above"]);
         if (!Number.isFinite(cap) || cap < 0) {
-          throw new Error(`Invalid --fail-above amount: ${flags["fail-above"]}`);
+          throw new Error(
+            `Invalid --fail-above amount: ${flags["fail-above"]}`,
+          );
         }
         if (res.totalCostUsd > cap) process.exit(2);
       }
@@ -276,16 +413,15 @@ function main() {
     if (cmd === "report") {
       const target = positional[1] || ".";
       const outPath = path.resolve(flags.out || "agentguard-report.html");
-      const scanRes = scanDirectory(target);
-      const costRes = flags.cost ? analyzeCosts(flags.cost) : null;
-      const mcpRes = flags["no-mcp"] ? null : auditMcpConfigs(target);
-      const html = generateHtmlReport(scanRes, costRes, mcpRes);
+      const doc = runDoctor(target, {
+        costPath: flags.cost,
+        noMcp: Boolean(flags["no-mcp"]),
+      });
+      const html = generateHtmlReport(doc.scan, doc.cost, doc.mcp, doc.lock);
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       fs.writeFileSync(outPath, html, "utf8");
-      const totalFindings =
-        scanRes.findings.length + (mcpRes ? mcpRes.findings.length : 0);
       console.log(
-        `Report written to ${outPath} (${totalFindings} total findings across repo & MCP configs).`,
+        `Report written to ${outPath} (Grade ${doc.grade}, ${doc.findings.length} total findings).`,
       );
       return;
     }
@@ -297,9 +433,20 @@ function main() {
       return;
     }
 
+    if (cmd === "init-claude-hook") {
+      const dir = positional[1] || ".";
+      const res = installClaudeFirewallHook(dir, { command: flags.command });
+      console.log(
+        `AgentGuard Claude Code PreToolUse firewall ${res.status}: ${res.settingsPath}`,
+      );
+      return;
+    }
+
     throw new Error(`Unknown command: ${cmd}. Run 'agentguard --help'.`);
   } catch (err) {
-    console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(
+      `Error: ${err instanceof Error ? err.message : String(err)}`,
+    );
     process.exit(1);
   }
 }

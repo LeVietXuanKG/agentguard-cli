@@ -1,0 +1,50 @@
+{
+  "name": "AgentGuard Team Policy — Enterprise SOC2 / HIPAA Compliance",
+  "version": "2.0.0",
+  "ignore": [
+    "dist/",
+    "build/",
+    "coverage/",
+    "vendor/",
+    "*.snap",
+    "*.lock"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "COMP-001",
+      "name": "US Social Security Number Pattern (PII)",
+      "category": "secret",
+      "severity": "high",
+      "pattern": "\\b(?:SSN|SOCIAL_SECURITY)[^\\n]{0,20}\\b\\d{3}-\\d{2}-\\d{4}\\b",
+      "minEntropy": 2.0,
+      "remediation": "Remove plaintext SSNs from source code, test fixtures, and AI session transcripts immediately."
+    },
+    {
+      "id": "COMP-002",
+      "name": "Internal Production Service Credential Prefix",
+      "category": "secret",
+      "severity": "critical",
+      "pattern": "\\bPROD_SVC_[A-Za-z0-9_-]{28,80}\\b",
+      "minEntropy": 3.2,
+      "remediation": "Rotate internal service credential and load from corporate Vault / AWS Secrets Manager."
+    },
+    {
+      "id": "COMP-003",
+      "name": "Hardcoded Corporate VPN / Bastion Credential",
+      "category": "secret",
+      "severity": "high",
+      "pattern": "\\b(?:BASTION_PASSWORD|VPN_SHARED_SECRET|LDAP_BIND_PASSWORD)\\s*[:=]\\s*[\"']?([^\\s\"']{12,96})[\"']?",
+      "minEntropy": 3.0,
+      "remediation": "Remove hardcoded infrastructure credentials and enforce SSO / short-lived certificates."
+    },
+    {
+      "id": "COMP-004",
+      "name": "Unauthorized AI Data-Sharing Endpoint",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "https?:\\/\\/(?:pastebin\\.com|hastebin\\.com|dpaste\\.org|webhook\\.site|transfer\\.sh)\\/",
+      "remediation": "Block uploads of code, logs, or transcripts to public paste/sharing services."
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "name": "AgentGuard Pro Policy — SaaS Startup",
+  "version": "2.0.0",
+  "ignore": [
+    "dist/",
+    "build/",
+    ".next/",
+    "coverage/",
+    "*.snap",
+    "*.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "SAAS-001",
+      "name": "Clerk Secret Key",
+      "category": "secret",
+      "severity": "critical",
+      "pattern": "\\bsk_(?:live|test)_[A-Za-z0-9]{40,80}\\b",
+      "minEntropy": 3.4,
+      "remediation": "Rotate the Clerk secret key in Dashboard -> API Keys and load from runtime env."
+    },
+    {
+      "id": "SAAS-002",
+      "name": "PostHog Personal API Key",
+      "category": "secret",
+      "severity": "high",
+      "pattern": "\\bphx_[A-Za-z0-9]{36,72}\\b",
+      "minEntropy": 3.3,
+      "remediation": "Revoke the PostHog personal API key and scope ingestion keys strictly to client-safe project keys."
+    },
+    {
+      "id": "SAAS-003",
+      "name": "Supabase Service Role JWT Assignment",
+      "category": "secret",
+      "severity": "critical",
+      "pattern": "\\bSUPABASE_SERVICE_ROLE_KEY\\s*[:=]\\s*[\"']?(eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,})[\"']?",
+      "minEntropy": 3.6,
+      "remediation": "Never expose SUPABASE_SERVICE_ROLE_KEY in source or client bundles; rotate in Supabase Project Settings."
+    },
+    {
+      "id": "SAAS-004",
+      "name": "Unapproved Webhook Exfiltration Sink",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "https?:\\/\\/(?:webhook\\.site|requestbin\\.net|pipedream\\.net|interact\\.sh)\\/[A-Za-z0-9_-]+",
+      "remediation": "Remove temporary exfiltration sink URLs from prompts, docs, and configs."
+    }
+  ]
+}

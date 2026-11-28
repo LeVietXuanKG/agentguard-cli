@@ -1,0 +1,29 @@
+{
+  "name": "AgentGuard Pro Policy — Open-Source Bounty & Transcript Sharing",
+  "version": "2.0.0",
+  "ignore": [
+    "dist/",
+    "build/",
+    "*.snap"
+  ],
+  "disableRules": [],
+  "customRules": [
+    {
+      "id": "BNTY-001",
+      "name": "Local Secrets Directory Reference",
+      "category": "prompt-injection",
+      "severity": "high",
+      "pattern": "(?:secrets\\/discord\\.env|makefun-keypair\\.json|~\\/\\.makefun\\/credentials)",
+      "remediation": "Never print, read into transcripts, or reference local bounty secret files in submitted repos."
+    },
+    {
+      "id": "BNTY-002",
+      "name": "Hardcoded Personal Absolute Drive Path",
+      "category": "secret",
+      "severity": "medium",
+      "pattern": "\\b[A-Za-z]:\\\\(?:Users|repos|work)\\\\[A-Za-z0-9._-]+",
+      "minEntropy": 2.0,
+      "remediation": "Use relative workspace paths instead of leaking personal workstation directory structures."
+    }
+  ]
+}

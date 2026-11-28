@@ -15,6 +15,7 @@ const DEFAULT_IGNORED_DIRS = new Set([
   ".git",
   "node_modules",
   "dist",
+  "dist-packs",
   "build",
   ".next",
   ".turbo",
@@ -55,10 +56,13 @@ const BINARY_EXTS = new Set([
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
 
 function escapeInvisible(str) {
-  return str.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu, (ch) => {
-    const cp = ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
-    return `\\u{${cp}}`;
-  });
+  return str.replace(
+    /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu,
+    (ch) => {
+      const cp = ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+      return `\\u{${cp}}`;
+    },
+  );
 }
 
 /**
@@ -106,22 +110,29 @@ function isLikelyBinary(buffer) {
  */
 export function loadProjectConfig(rootDir) {
   const cfgPath = path.join(rootDir, ".agentguard.json");
-  if (!fs.existsSync(cfgPath)) return { ignore: [], disableRules: [], customRules: [] };
+  if (!fs.existsSync(cfgPath)) {
+    return { ignore: [], disableRules: [], customRules: [] };
+  }
   try {
     const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
     const ignore = Array.isArray(parsed.ignore) ? parsed.ignore.map(String) : [];
-    const disableRules = Array.isArray(parsed.disableRules) ? parsed.disableRules.map(String) : [];
+    const disableRules = Array.isArray(parsed.disableRules)
+      ? parsed.disableRules.map(String)
+      : [];
     const customRules = Array.isArray(parsed.customRules)
       ? parsed.customRules
           .filter((r) => r && r.id && r.name && r.pattern)
           .map((r) => ({
             id: String(r.id),
             name: String(r.name),
-            category: r.category === "prompt-injection" ? "prompt-injection" : "secret",
+            category:
+              r.category === "prompt-injection" ? "prompt-injection" : "secret",
             severity: SEVERITY_RANK[r.severity] ? r.severity : "medium",
             regex: new RegExp(r.pattern, r.flags || "g"),
             minEntropy: typeof r.minEntropy === "number" ? r.minEntropy : 0,
-            remediation: String(r.remediation || "Review and remove matched pattern."),
+            remediation: String(
+              r.remediation || "Review and remove matched pattern.",
+            ),
           }))
       : [];
     return { ignore, disableRules, customRules };
@@ -134,7 +145,9 @@ function isLineSuppressed(lines, lineNum, ruleId) {
   const line = lines[lineNum - 1] || "";
   const prevLine = lineNum >= 2 ? lines[lineNum - 2] || "" : "";
   for (const candidate of [line, prevLine]) {
-    const m = candidate.match(/agentguard-ignore(?:-next-line)?(?:\s+([A-Z0-9_,-]+))?/i);
+    const m = candidate.match(
+      /agentguard-ignore(?:-next-line)?(?:\s+([A-Z0-9_,-]+))?/i,
+    );
     if (!m) continue;
     const isNextLineDirective = /agentguard-ignore-next-line/i.test(m[0]);
     if (candidate === prevLine && !isNextLineDirective) continue;
@@ -147,15 +160,9 @@ function isLineSuppressed(lines, lineNum, ruleId) {
 }
 
 /**
- * Scan a string for secrets, prompt-injection traps, and optional PII paths.
+ * Scan a string for secrets, prompt-injection traps, and optional PII paths/emails.
  * @param {string} content
  * @param {object} [options]
- * @param {string} [options.filePath="<input>"]
- * @param {boolean} [options.secrets=true]
- * @param {boolean} [options.injections=true]
- * @param {boolean} [options.pii=false]
- * @param {string[]} [options.disableRules=[]]
- * @param {Array} [options.customRules=[]]
  */
 export function scanText(content, options = {}) {
   const {
@@ -178,6 +185,7 @@ export function scanText(content, options = {}) {
 
   const findings = [];
   for (const rule of activeRules) {
+    if (rule.fileFilter && !rule.fileFilter(filePath)) continue;
     const flags = rule.regex.flags.includes("g")
       ? rule.regex.flags
       : `${rule.regex.flags}g`;
@@ -244,10 +252,38 @@ function loadIgnorePatterns(rootDir) {
     .filter((l) => l && !l.startsWith("#"));
 }
 
-function matchesIgnore(relPath, patterns) {
+function globToRegExp(pattern) {
+  let out = "^";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "*") {
+      if (pattern[i + 1] === "*") {
+        if (pattern[i + 2] === "/") {
+          out += "(?:.*/)?";
+          i += 2;
+        } else {
+          out += ".*";
+          i += 1;
+        }
+      } else {
+        out += "[^/]*";
+      }
+    } else if (ch === "?") {
+      out += "[^/]";
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+export function matchesIgnore(relPath, patterns) {
   const norm = relPath.replace(/\\/g, "/");
   for (const pat of patterns) {
-    const clean = pat.replace(/\/+$/, "");
+    const clean = pat.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!clean) continue;
     if (
       norm === clean ||
       norm.startsWith(`${clean}/`) ||
@@ -255,14 +291,17 @@ function matchesIgnore(relPath, patterns) {
     ) {
       return true;
     }
-    if (clean.startsWith("*.") && norm.endsWith(clean.slice(1))) {
-      return true;
+    if (clean.includes("*") || clean.includes("?")) {
+      const re = globToRegExp(clean);
+      if (re.test(norm) || re.test(path.posix.basename(norm))) {
+        return true;
+      }
     }
   }
   return false;
 }
 
-function summarizeScan(absTarget, filesScanned, filesSkipped, findings) {
+function summarizeScan(absTarget, filesScanned, filesSkipped, findings, customRules = []) {
   const summary = {
     critical: 0,
     high: 0,
@@ -293,6 +332,12 @@ function summarizeScan(absTarget, filesScanned, filesSkipped, findings) {
     filesSkipped,
     riskScore,
     summary,
+    customRules: customRules.map((r) => ({
+      id: r.id,
+      name: r.name,
+      severity: r.severity,
+      remediation: r.remediation,
+    })),
     findings,
   };
 }
@@ -310,8 +355,14 @@ export function scanDirectory(targetPath, options = {}) {
   const ignorePatterns = [...loadIgnorePatterns(rootDir), ...projectConfig.ignore];
   const mergedOptions = {
     ...options,
-    disableRules: [...(options.disableRules || []), ...projectConfig.disableRules],
-    customRules: [...(options.customRules || []), ...projectConfig.customRules],
+    disableRules: [
+      ...(options.disableRules || []),
+      ...projectConfig.disableRules,
+    ],
+    customRules: [
+      ...(options.customRules || []),
+      ...projectConfig.customRules,
+    ],
   };
 
   const findings = [];
@@ -320,7 +371,8 @@ export function scanDirectory(targetPath, options = {}) {
 
   function scanFile(absFile) {
     const rel =
-      path.relative(rootDir, absFile).replace(/\\/g, "/") || path.basename(absFile);
+      path.relative(rootDir, absFile).replace(/\\/g, "/") ||
+      path.basename(absFile);
     if (matchesIgnore(rel, ignorePatterns)) {
       filesSkipped++;
       return;
@@ -358,7 +410,10 @@ export function scanDirectory(targetPath, options = {}) {
       const full = path.join(dir, ent.name);
       const rel = path.relative(rootDir, full).replace(/\\/g, "/");
       if (ent.isDirectory()) {
-        if (DEFAULT_IGNORED_DIRS.has(ent.name) || matchesIgnore(rel, ignorePatterns)) {
+        if (
+          DEFAULT_IGNORED_DIRS.has(ent.name) ||
+          matchesIgnore(rel, ignorePatterns)
+        ) {
           continue;
         }
         walk(full);
@@ -374,7 +429,13 @@ export function scanDirectory(targetPath, options = {}) {
     walk(absTarget);
   }
 
-  return summarizeScan(absTarget, filesScanned, filesSkipped, findings);
+  return summarizeScan(
+    absTarget,
+    filesScanned,
+    filesSkipped,
+    findings,
+    mergedOptions.customRules,
+  );
 }
 
 /**
@@ -387,7 +448,15 @@ export function scanGitStaged(repoDir = process.cwd(), options = {}) {
   const absRepo = path.resolve(repoDir);
   const raw = execFileSync(
     "git",
-    ["-C", absRepo, "diff", "--cached", "--name-only", "--diff-filter=ACM", "-z"],
+    [
+      "-C",
+      absRepo,
+      "diff",
+      "--cached",
+      "--name-only",
+      "--diff-filter=ACM",
+      "-z",
+    ],
     { encoding: "utf8" },
   );
   const stagedFiles = raw.split("\0").filter(Boolean);
@@ -395,8 +464,14 @@ export function scanGitStaged(repoDir = process.cwd(), options = {}) {
   const ignorePatterns = [...loadIgnorePatterns(absRepo), ...projectConfig.ignore];
   const mergedOptions = {
     ...options,
-    disableRules: [...(options.disableRules || []), ...projectConfig.disableRules],
-    customRules: [...(options.customRules || []), ...projectConfig.customRules],
+    disableRules: [
+      ...(options.disableRules || []),
+      ...projectConfig.disableRules,
+    ],
+    customRules: [
+      ...(options.customRules || []),
+      ...projectConfig.customRules,
+    ],
   };
 
   const findings = [];
@@ -416,7 +491,6 @@ export function scanGitStaged(repoDir = process.cwd(), options = {}) {
     }
     let buf;
     try {
-      // Read the exact staged blob from the git index rather than working tree!
       buf = execFileSync("git", ["-C", absRepo, "show", `:${rel}`], {
         maxBuffer: MAX_FILE_BYTES + 1024,
       });
@@ -429,23 +503,63 @@ export function scanGitStaged(repoDir = process.cwd(), options = {}) {
       continue;
     }
     filesScanned++;
-    findings.push(...scanText(buf.toString("utf8"), { ...mergedOptions, filePath: normRel }));
+    findings.push(
+      ...scanText(buf.toString("utf8"), { ...mergedOptions, filePath: normRel }),
+    );
   }
 
-  return summarizeScan(absRepo, filesScanned, filesSkipped, findings);
+  return summarizeScan(
+    absRepo,
+    filesScanned,
+    filesSkipped,
+    findings,
+    mergedOptions.customRules,
+  );
 }
 
 /**
- * Convert scan results into SARIF 2.1.0 JSON for GitHub Code Scanning / CI integration.
- * @param {ReturnType<typeof scanDirectory>} result
+ * Convert scan, mcp-audit, or doctor results into SARIF 2.1.0 JSON for GitHub Code Scanning.
+ * Automatically includes built-in, MCP, lockfile, and custom `.agentguard.json` rules.
+ * @param {object} result Output of `scanDirectory()`, `auditMcpConfigs()`, or `runDoctor()`.
+ * @param {Array} [extraRules=[]]
  */
-export function toSarif(result) {
+export function toSarif(result, extraRules = []) {
   const severityToSarif = {
     critical: "error",
     high: "error",
     medium: "warning",
     low: "note",
   };
+
+  const findings = result.findings || [];
+  const ruleMap = new Map();
+  for (const r of [...ALL_RULES, ...(result.customRules || []), ...extraRules]) {
+    if (!ruleMap.has(r.id)) {
+      ruleMap.set(r.id, {
+        id: r.id,
+        name: r.name,
+        shortDescription: { text: r.name },
+        help: { text: r.remediation || "Review and remediate security finding." },
+        defaultConfiguration: {
+          level: severityToSarif[r.severity] || "warning",
+        },
+      });
+    }
+  }
+  for (const f of findings) {
+    if (!ruleMap.has(f.ruleId)) {
+      ruleMap.set(f.ruleId, {
+        id: f.ruleId,
+        name: f.ruleName || f.ruleId,
+        shortDescription: { text: f.ruleName || f.ruleId },
+        help: { text: f.remediation || "Review and remediate security finding." },
+        defaultConfiguration: {
+          level: severityToSarif[f.severity] || "warning",
+        },
+      });
+    }
+  }
+
   return {
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     version: "2.1.0",
@@ -453,33 +567,25 @@ export function toSarif(result) {
       {
         tool: {
           driver: {
-            name: "AgentGuard",
-            version: "1.1.0",
+            name: "AgentGuard Audit",
+            version: "2.0.0",
             informationUri: "https://github.com/LeVietXuanKG/agentguard-cli",
-            rules: ALL_RULES.map((r) => ({
-              id: r.id,
-              name: r.name,
-              shortDescription: { text: r.name },
-              help: { text: r.remediation },
-              defaultConfiguration: {
-                level: severityToSarif[r.severity] || "warning",
-              },
-            })),
+            rules: Array.from(ruleMap.values()),
           },
         },
-        results: result.findings.map((f) => ({
+        results: findings.map((f) => ({
           ruleId: f.ruleId,
           level: severityToSarif[f.severity] || "warning",
           message: {
-            text: `${f.ruleName} detected (${f.snippet}). ${f.remediation}`,
+            text: `${f.ruleName} detected${f.server ? ` [server: ${f.server}]` : ""} (${f.snippet}). ${f.remediation}`,
           },
           locations: [
             {
               physicalLocation: {
-                artifactLocation: { uri: f.file },
+                artifactLocation: { uri: f.file || "<input>" },
                 region: {
-                  startLine: f.line,
-                  startColumn: f.column,
+                  startLine: Math.max(1, Number(f.line) || 1),
+                  startColumn: Math.max(1, Number(f.column) || 1),
                 },
               },
             },

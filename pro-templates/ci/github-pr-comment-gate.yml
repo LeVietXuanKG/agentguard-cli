@@ -1,0 +1,50 @@
+name: AgentGuard PR Security Comment Gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-security-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run AgentGuard Doctor JSON audit
+        id: audit
+        run: |
+          set +e
+          npx -y github:LeVietXuanKG/agentguard-cli doctor . --format json --fail-on high > doctor.json
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - name: Post PR Security Scorecard Comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const doc = JSON.parse(fs.readFileSync("doctor.json", "utf8"));
+            const top = doc.findings.slice(0, 10).map(
+              (f) => `| **${f.severity.toUpperCase()}** | \`${f.ruleId}\` | \`${f.file}:${f.line || 1}\` | ${f.ruleName} |`
+            );
+            const body = [
+              `## AgentGuard Security Gate — Grade **${doc.grade}** (${doc.riskScore}/100)`,
+              `- **Files scanned:** ${doc.filesScanned} | **MCP servers:** ${doc.mcpServersAudited} | **Lockfile:** \`${doc.lockfileStatus}\``,
+              `- **Findings:** ${doc.findings.length} (Critical: ${doc.summary.critical}, High: ${doc.summary.high}, Medium: ${doc.summary.medium}, Low: ${doc.summary.low})`,
+              "",
+              top.length
+                ? ["| Severity | Rule | Location | Description |", "|---|---|---|---|", ...top].join("\n")
+                : "✅ **Clean!** Zero secrets, prompt-injection traps, or MCP security misconfigurations detected.",
+            ].join("\n");
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+      - name: Enforce security threshold
+        if: steps.audit.outputs.exit_code != '0'
+        run: exit 1
